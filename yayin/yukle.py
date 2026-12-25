@@ -110,6 +110,39 @@ def gizle(i, y, var):
             del var[b]
 
 
+def sifreli_yaz(d):
+    with tempfile.NamedTemporaryFile() as t:
+        t.write(base64.b64decode(os.environ["RAPOR_SERTIFIKA"]))
+        t.flush()
+        c = subprocess.run(["openssl", "cms", "-encrypt", "-binary", "-aes256", "-outform", "PEM", t.name], input=json.dumps(d).encode(), capture_output=True)
+    if c.returncode:
+        sys.exit("Rapor sifrelenemedi.")
+    print(c.stdout.decode())
+
+
+def incele(y, ad):
+    """Baska bir kanalin herkese acik bilgilerini (baslik, izlenme, sure, aciklama) okur. Hicbir sey yazmaz."""
+    if not re.fullmatch(r"@[\w.-]{3,40}", ad):
+        sys.exit("Kanal adi @kullanici biciminde olmali.")
+    al = lambda yol, **k: json.loads(istek(API + "/youtube/v3/" + yol + "?" + urllib.parse.urlencode(k), baslik=y)[0])
+    k = al("channels", part="snippet,statistics,contentDetails", forHandle=ad).get("items")
+    if not k:
+        sys.exit("Kanal bulunamadi.")
+    idler, sayfa = [], ""
+    for _ in range(6):
+        p = al("playlistItems", part="contentDetails", maxResults=50, playlistId=k[0]["contentDetails"]["relatedPlaylists"]["uploads"], **({"pageToken": sayfa} if sayfa else {}))
+        idler += [i["contentDetails"]["videoId"] for i in p["items"]]
+        sayfa = p.get("nextPageToken")
+        if not sayfa:
+            break
+    v = []
+    for n in range(0, len(idler), 50):
+        for i in al("videos", part="snippet,statistics,contentDetails", id=",".join(idler[n:n + 50]))["items"]:
+            v.append({"id": i["id"], "baslik": i["snippet"]["title"], "tarih": i["snippet"]["publishedAt"], "sure": i["contentDetails"]["duration"],
+                      "aciklama": i["snippet"]["description"][:3000], "etiket": i["snippet"].get("tags", []), **{a: int(i["statistics"].get(a + "Count", 0)) for a in ("view", "like", "comment")}})
+    sifreli_yaz({"kanal": {**k[0]["snippet"], **k[0]["statistics"]}, "videolar": v})
+
+
 def rapor(y, var):
     """Istatistikleri okur; kayitlar herkese acik oldugu icin yalniz istekle gelen sertifikaya sifreli yazar."""
     son = datetime.date.today().isoformat()
@@ -125,19 +158,15 @@ def rapor(y, var):
          "ulke": sor(metrics="views,averageViewPercentage", dimensions="country", sort="-views", maxResults=25),
          "trafik": sor(metrics="views", dimensions="insightTrafficSourceType", sort="-views")}
     d["tutma"] = {n: sor(metrics="audienceWatchRatio", dimensions="elapsedVideoTimeRatio", filters="video==" + n) for n in list(var.values())[:12]}
-    with tempfile.NamedTemporaryFile() as t:
-        t.write(base64.b64decode(os.environ["RAPOR_SERTIFIKA"]))
-        t.flush()
-        c = subprocess.run(["openssl", "cms", "-encrypt", "-binary", "-aes256", "-outform", "PEM", t.name], input=json.dumps(d).encode(), capture_output=True)
-    if c.returncode:
-        sys.exit("Rapor sifrelenemedi.")
-    print(c.stdout.decode())
+    sifreli_yaz(d)
 
 
 def main():
     y = {"Authorization": "Bearer " + jeton()}
     var = kanal(y)
     if os.environ.get("RAPOR_SERTIFIKA"):
+        if os.environ.get("INCELE_KANAL"):
+            return incele(y, os.environ["INCELE_KANAL"])
         return rapor(y, var)
     isler = sorted(glob.glob(os.path.join(KOK, "*.json")))
     if not isler:
