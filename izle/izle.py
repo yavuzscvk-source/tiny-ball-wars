@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Herkese acik YouTube videolarini Gemini API'nin resmi YouTube destegiyle okur; sonucu sifreli yazar.
 Anahtar yalniz GEMINI_API_KEY sirrindan okunur, yazdirilmaz."""
-import base64, json, os, re, subprocess, sys, tempfile, time, urllib.error, urllib.request
+import base64, concurrent.futures, json, os, re, subprocess, sys, tempfile, time, urllib.error, urllib.request
 
 anahtar = re.sub(r"\s+", "", os.environ.get("GEMINI_API_KEY", ""))
 if not anahtar:
     sys.exit("HATA: GEMINI_API_KEY sirri yok.")
-model = os.environ["MODEL"]
-if not re.fullmatch(r"[\w.-]{3,60}", model):
+modeller = os.environ["MODEL"].split(",")
+if not all(re.fullmatch(r"[\w.-]{3,60}", m) for m in modeller):
     sys.exit("HATA: model adi gecersiz.")
 videolar = [v.strip() for v in os.environ["VIDEOLAR"].split(",") if v.strip()][:12]
 if not all(re.fullmatch(r"[\w-]{11}", v) for v in videolar):
@@ -19,7 +19,8 @@ def sor(v):
     g = json.dumps({"contents": [{"parts": [{"file_data": {"file_uri": "https://www.youtube.com/watch?v=" + v}}, {"text": soru}]}],
                     "generationConfig": {"mediaResolution": "MEDIA_RESOLUTION_LOW"}}).encode()
     hata = ""
-    for d in range(3):
+    for d in range(3 * len(modeller)):
+        model = modeller[d % len(modeller)]  # yogunluk/kota varsa siradaki model
         r = urllib.request.Request(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent", g,
                                    {"x-goog-api-key": anahtar, "Content-Type": "application/json"})
         try:
@@ -34,17 +35,19 @@ def sor(v):
             except (ValueError, KeyError, TypeError):
                 m = "ayrinti yok"
             hata = f"{e.code}: {m}".replace(anahtar, "***")[:400]
-            if e.code not in (429, 500, 503):
+            if e.code not in (404, 429, 500, 503):
                 break
         except OSError as e:
             hata = type(e).__name__
-        time.sleep(35)
+        time.sleep(3 if (d + 1) % len(modeller) else 40)
     return {"hata": hata}
 
 
 d = {}
-for v in videolar:
-    d[v] = sor(v)
+with concurrent.futures.ThreadPoolExecutor(3) as h:
+    sonuc = list(zip(videolar, h.map(sor, videolar)))
+for v, x in sonuc:
+    d[v] = x
     print(v, "hata " + d[v]["hata"][:3] if "hata" in d[v] else "okundu", flush=True)
 with tempfile.NamedTemporaryFile() as t:
     t.write(base64.b64decode(os.environ["SERTIFIKA"]))

@@ -12,7 +12,7 @@ on:
         description: "Sonucun sifrelenecegi acik sertifika (base64)"
         required: true
       model:
-        default: gemini-flash-latest
+        default: gemini-flash-latest,gemini-flash-lite-latest,gemini-2.5-flash
 permissions:
   contents: read
 jobs:
