@@ -1,0 +1,35 @@
+name: YouTube yukle
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["yayin/*.json"]
+permissions:
+  contents: write
+concurrency: youtube-yukle
+jobs:
+  yukle:
+    if: github.repository == 'yavuzscvk-source/tiny-ball-wars'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          sparse-checkout: yayin
+      - name: Yukle
+        run: python3 yayin/yukle.py
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+      - name: Sonucu kaydet
+        if: always()
+        run: |
+          git add -A yayin
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "YouTube yukleme sonucu"
+          git pull --rebase origin main
+          git push origin HEAD:main
