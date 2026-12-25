@@ -1,0 +1,33 @@
+name: Video oku
+on:
+  workflow_dispatch:
+    inputs:
+      videolar:
+        description: "Herkese acik YouTube video kimlikleri (virgullu, en fazla 12)"
+        required: true
+      soru:
+        description: "Istenen bilgi (base64)"
+        required: true
+      sertifika:
+        description: "Sonucun sifrelenecegi acik sertifika (base64)"
+        required: true
+      model:
+        default: gemini-flash-latest
+permissions:
+  contents: read
+jobs:
+  izle:
+    if: github.repository == 'yavuzscvk-source/tiny-ball-wars'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: izle
+      - run: python3 izle/izle.py
+        env:
+          VIDEOLAR: ${{ inputs.videolar }}
+          SORU: ${{ inputs.soru }}
+          SERTIFIKA: ${{ inputs.sertifika }}
+          MODEL: ${{ inputs.model }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
