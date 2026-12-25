@@ -143,6 +143,25 @@ def incele(y, ad):
     sifreli_yaz({"kanal": {**k[0]["snippet"], **k[0]["statistics"]}, "videolar": v})
 
 
+def ara(y, sorular):
+    """YouTube genelinde herkese acik arama (yalniz okur). Her arama 100 kota birimi; gunluk 10.000'in yuklemeye ayrilan kismina dokunmamak icin en fazla 20."""
+    al = lambda yol, **k: json.loads(istek(API + "/youtube/v3/" + yol + "?" + urllib.parse.urlencode(k), baslik=y)[0])
+    sonra = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=180)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    kimden = {}
+    for q in sorular[:20]:
+        for i in al("search", part="id", type="video", q=q, maxResults=50, order="viewCount", publishedAfter=sonra, relevanceLanguage="en", regionCode="US").get("items", []):
+            kimden.setdefault(i["id"]["videoId"], []).append(q)
+    v, n = [], list(kimden)
+    for a in range(0, len(n), 50):
+        v += al("videos", part="snippet,statistics,contentDetails", id=",".join(n[a:a + 50]))["items"]
+    kn, abone = sorted({i["snippet"]["channelId"] for i in v}), {}
+    for a in range(0, len(kn), 50):
+        for k in al("channels", part="snippet,statistics", id=",".join(kn[a:a + 50]))["items"]:
+            abone[k["id"]] = {"abone": int(k["statistics"].get("subscriberCount", 0)), "video": int(k["statistics"].get("videoCount", 0)), "kurulus": k["snippet"]["publishedAt"][:10], "ulke": k["snippet"].get("country"), "ad": k["snippet"].get("customUrl")}
+    sifreli_yaz([{"id": i["id"], "baslik": i["snippet"]["title"], "kanal": i["snippet"]["channelTitle"], "tarih": i["snippet"]["publishedAt"][:10], "sure": i["contentDetails"]["duration"],
+                  "izlenme": int(i["statistics"].get("viewCount", 0)), "dil": i["snippet"].get("defaultAudioLanguage"), "arama": kimden[i["id"]], **abone.get(i["snippet"]["channelId"], {})} for i in v])
+
+
 def rapor(y, var):
     """Istatistikleri okur; kayitlar herkese acik oldugu icin yalniz istekle gelen sertifikaya sifreli yazar."""
     son = datetime.date.today().isoformat()
@@ -165,6 +184,8 @@ def main():
     y = {"Authorization": "Bearer " + jeton()}
     var = kanal(y)
     if os.environ.get("RAPOR_SERTIFIKA"):
+        if os.environ.get("INCELE_KANAL", "").startswith("ara:"):
+            return ara(y, [q.strip() for q in os.environ["INCELE_KANAL"][4:].split("|") if q.strip()])
         if os.environ.get("INCELE_KANAL"):
             return incele(y, os.environ["INCELE_KANAL"])
         return rapor(y, var)
