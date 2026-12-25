@@ -45,7 +45,7 @@ def sor(v):
 d = {}
 for v in videolar:
     d[v] = sor(v)
-    print(v, "hata" if "hata" in d[v] else "okundu", flush=True)
+    print(v, "hata " + d[v]["hata"][:3] if "hata" in d[v] else "okundu", flush=True)
 with tempfile.NamedTemporaryFile() as t:
     t.write(base64.b64decode(os.environ["SERTIFIKA"]))
     t.flush()
