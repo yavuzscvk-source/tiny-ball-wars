@@ -3,7 +3,7 @@
 is dosyasi: {"video_url","baslik","aciklama","yayin": "2026-12-27T00:00:00Z" ya da null (gizli kalir),"kategori":"24"}
 duzenleme isi: {"islem":"duzenle","video_ids":["..."], istege bagli "baslik","aciklama","etiketler"}; dili Ingilizce yapar. Silme islemi bilerek yok.
 Sirlar yalniz ortam degiskeninden okunur ve hicbir zaman yazdirilmaz: YT_CLIENT_ID, YT_CLIENT_SECRET, YT_REFRESH_TOKEN."""
-import glob, json, os, re, sys, urllib.error, urllib.parse, urllib.request
+import base64, datetime, glob, json, os, re, subprocess, sys, tempfile, urllib.error, urllib.parse, urllib.request
 
 KOK = os.path.dirname(os.path.abspath(__file__))
 API = os.environ.get("YT_API", "https://www.googleapis.com")
@@ -92,9 +92,35 @@ def duzenle(i, y, var):
         print("Duzenlendi:", n, "dil:", c.get("defaultLanguage"), c.get("defaultAudioLanguage"))
 
 
+def rapor(y, var):
+    """Istatistikleri okur; kayitlar herkese acik oldugu icin yalniz istekle gelen sertifikaya sifreli yazar."""
+    son = datetime.date.today().isoformat()
+    def sor(**k):
+        q = urllib.parse.urlencode({"ids": "channel==MINE", "startDate": "2026-12-20", "endDate": son, **k})
+        try:
+            c = json.loads(istek("https://youtubeanalytics.googleapis.com/v2/reports?" + q, baslik=y)[0])
+            return {"sutun": [h["name"] for h in c.get("columnHeaders", [])], "satir": c.get("rows", [])}
+        except SystemExit as e:
+            return {"hata": str(e)}
+    d = {"videolar": var,
+         "ozet": sor(metrics="views,engagedViews,averageViewDuration,averageViewPercentage,likes,shares,subscribersGained", dimensions="video", sort="-views", maxResults=50),
+         "ulke": sor(metrics="views,averageViewPercentage", dimensions="country", sort="-views", maxResults=25),
+         "trafik": sor(metrics="views", dimensions="insightTrafficSourceType", sort="-views")}
+    d["tutma"] = {n: sor(metrics="audienceWatchRatio", dimensions="elapsedVideoTimeRatio", filters="video==" + n) for n in list(var.values())[:12]}
+    with tempfile.NamedTemporaryFile() as t:
+        t.write(base64.b64decode(os.environ["RAPOR_SERTIFIKA"]))
+        t.flush()
+        c = subprocess.run(["openssl", "cms", "-encrypt", "-binary", "-aes256", "-outform", "PEM", t.name], input=json.dumps(d).encode(), capture_output=True)
+    if c.returncode:
+        sys.exit("Rapor sifrelenemedi.")
+    print(c.stdout.decode())
+
+
 def main():
     y = {"Authorization": "Bearer " + jeton()}
     var = kanal(y)
+    if os.environ.get("RAPOR_SERTIFIKA"):
+        return rapor(y, var)
     isler = sorted(glob.glob(os.path.join(KOK, "*.json")))
     if not isler:
         print("Baglanti calisiyor. Sirada video yok.")
