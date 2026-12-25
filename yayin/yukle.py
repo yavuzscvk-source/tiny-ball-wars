@@ -29,6 +29,9 @@ def jeton():
     eksik = [a for a in ("YT_CLIENT_ID", "YT_CLIENT_SECRET", "YT_REFRESH_TOKEN") if not os.environ.get(a, "").strip()]
     if eksik:
         sys.exit("Eksik GitHub sirri: " + ", ".join(eksik))
+    # yalniz bicim kontrolu; degerin kendisi hicbir zaman yazdirilmaz
+    for ad, kalip in (("YT_CLIENT_ID", r"\d+-[a-z0-9]+\.apps\.googleusercontent\.com"), ("YT_CLIENT_SECRET", r"GOCSPX-[\w-]{20,}"), ("YT_REFRESH_TOKEN", r"1//[\w-]{30,}")):
+        print(ad, "bicimi:", "dogru" if re.fullmatch(kalip, os.environ[ad].strip()) else "BEKLENEN GIBI DEGIL")
     v = urllib.parse.urlencode({"client_id": os.environ["YT_CLIENT_ID"].strip(), "client_secret": os.environ["YT_CLIENT_SECRET"].strip(),
                                 "refresh_token": os.environ["YT_REFRESH_TOKEN"].strip(), "grant_type": "refresh_token"}).encode()
     return json.loads(istek(OAUTH, v)[0])["access_token"]
