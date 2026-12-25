@@ -29,11 +29,23 @@ def jeton():
     eksik = [a for a in ("YT_CLIENT_ID", "YT_CLIENT_SECRET", "YT_REFRESH_TOKEN") if not os.environ.get(a, "").strip()]
     if eksik:
         sys.exit("Eksik GitHub sirri: " + ", ".join(eksik))
-    # yalniz bicim kontrolu; degerin kendisi hicbir zaman yazdirilmaz
-    for ad, kalip in (("YT_CLIENT_ID", r"\d+-[a-z0-9]+\.apps\.googleusercontent\.com"), ("YT_CLIENT_SECRET", r"GOCSPX-[\w-]{20,}"), ("YT_REFRESH_TOKEN", r"1//[\w-]{30,}")):
-        print(ad, "bicimi:", "dogru" if re.fullmatch(kalip, os.environ[ad].strip()) else "BEKLENEN GIBI DEGIL")
-    v = urllib.parse.urlencode({"client_id": os.environ["YT_CLIENT_ID"].strip(), "client_secret": os.environ["YT_CLIENT_SECRET"].strip(),
-                                "refresh_token": os.environ["YT_REFRESH_TOKEN"].strip(), "grant_type": "refresh_token"}).encode()
+    # Yer degistirmis ya da yanina yazi yapismis degerden dogru parcayi bulur. Deger hicbir zaman yazdirilmaz.
+    kalip = {"YT_CLIENT_ID": r"\d{6,}-[a-z0-9]+\.apps\.googleusercontent\.com", "YT_CLIENT_SECRET": r"GOCSPX-[\w-]{20,}", "YT_REFRESH_TOKEN": r"1//[\w-]{30,}"}
+    ham = {a: re.sub(r"\s+", "", os.environ[a]) for a in kalip}
+    deger = {}
+    for a, k in kalip.items():
+        for b in [a] + [x for x in kalip if x != a]:
+            m = re.search(k, ham[b])
+            if m:
+                deger[a] = m.group(0)
+                print(a, "bulundu" + ("" if a == b else f" (ama {b} kutusunda)"))
+                break
+        else:
+            deger[a] = ham[a]
+            h = ham[a]
+            print(a, "BULUNAMADI. uzunluk:", len(h), "| sonu dogru:", h.endswith(".apps.googleusercontent.com"), "| rakamla basliyor:", h[:1].isdigit(), "| tire var:", "-" in h, "| GOCSPX var:", "GOCSPX" in h)
+    v = urllib.parse.urlencode({"client_id": deger["YT_CLIENT_ID"], "client_secret": deger["YT_CLIENT_SECRET"],
+                                "refresh_token": deger["YT_REFRESH_TOKEN"], "grant_type": "refresh_token"}).encode()
     return json.loads(istek(OAUTH, v)[0])["access_token"]
 
 
