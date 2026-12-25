@@ -92,6 +92,24 @@ def duzenle(i, y, var):
         print("Duzenlendi:", n, "dil:", c.get("defaultLanguage"), c.get("defaultAudioLanguage"))
 
 
+def gizle(i, y, var):
+    """Zamanlanmis ya da yayindaki videoyu gizliye alir (zamanlama kalkar), basligina ek koyar. Silmez."""
+    for n in i["video_ids"]:
+        if n not in var.values():
+            sys.exit("Video bu kanalda degil: " + n)
+        e = json.loads(istek(API + "/youtube/v3/videos?part=snippet&id=" + n, baslik=y)[0])["items"][0]["snippet"]
+        yeni = {k: e[k] for k in ("description", "tags", "categoryId", "defaultLanguage", "defaultAudioLanguage") if k in e}
+        yeni["title"] = ("OLD " + e["title"].removeprefix("OLD "))[:100]
+        g = json.dumps({"id": n, "snippet": yeni, "status": {"privacyStatus": "private", "selfDeclaredMadeForKids": False}}).encode()
+        istek(API + "/youtube/v3/videos?part=snippet,status", g, {**y, "Content-Type": "application/json; charset=UTF-8"}, "PUT")
+        d = json.loads(istek(API + "/youtube/v3/videos?part=status&id=" + n, baslik=y)[0])["items"][0]["status"]
+        print("Gizlendi:", n, d["privacyStatus"], "zamanlama:", d.get("publishAt", "yok"))
+        if d["privacyStatus"] != "private" or d.get("publishAt"):
+            sys.exit("Video gizliye alinamadi, sonraki isler yapilmadi.")
+        for b in [b for b, v in var.items() if v == n]:
+            del var[b]
+
+
 def rapor(y, var):
     """Istatistikleri okur; kayitlar herkese acik oldugu icin yalniz istekle gelen sertifikaya sifreli yazar."""
     son = datetime.date.today().isoformat()
@@ -126,8 +144,8 @@ def main():
         print("Baglanti calisiyor. Sirada video yok.")
     for f in isler:
         i = json.load(open(f, encoding="utf8"))
-        if i.get("islem") == "duzenle":
-            duzenle(i, y, var)
+        if i.get("islem") in ("duzenle", "gizle"):
+            (duzenle if i["islem"] == "duzenle" else gizle)(i, y, var)
             json.dump(i, open(os.path.join(KOK, "bitti", os.path.basename(f)), "w", encoding="utf8"), ensure_ascii=False, indent=1)
             os.remove(f)
             continue
