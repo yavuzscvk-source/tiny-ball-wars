@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """yayin/*.json siradaki videolari YouTube'a yukler. Ek paket gerekmez.
 is dosyasi: {"video_url","baslik","aciklama","yayin": "2026-12-27T00:00:00Z" ya da null (gizli kalir),"kategori":"24"}
+duzenleme isi: {"islem":"duzenle","video_ids":["..."], istege bagli "baslik","aciklama","etiketler"}; dili Ingilizce yapar. Silme islemi bilerek yok.
 Sirlar yalniz ortam degiskeninden okunur ve hicbir zaman yazdirilmaz: YT_CLIENT_ID, YT_CLIENT_SECRET, YT_REFRESH_TOKEN."""
 import glob, json, os, re, sys, urllib.error, urllib.parse, urllib.request
 
@@ -46,7 +47,9 @@ def jeton():
             print(a, "BULUNAMADI. uzunluk:", len(h), "| sonu dogru:", h.endswith(".apps.googleusercontent.com"), "| rakamla basliyor:", h[:1].isdigit(), "| tire var:", "-" in h, "| GOCSPX var:", "GOCSPX" in h)
     v = urllib.parse.urlencode({"client_id": deger["YT_CLIENT_ID"], "client_secret": deger["YT_CLIENT_SECRET"],
                                 "refresh_token": deger["YT_REFRESH_TOKEN"], "grant_type": "refresh_token"}).encode()
-    return json.loads(istek(OAUTH, v)[0])["access_token"]
+    c = json.loads(istek(OAUTH, v)[0])
+    print("Izinler:", ", ".join(sorted(x.rsplit("/", 1)[-1] for x in c.get("scope", "").split())))
+    return c["access_token"]
 
 
 def kanal(y):
@@ -77,6 +80,18 @@ def yukle(i, y):
     return json.loads(istek(h["Location"], v, {**y, "Content-Type": "video/mp4"}, "PUT")[0])["id"]
 
 
+def duzenle(i, y, var):
+    for n in i["video_ids"]:
+        if n not in var.values():
+            sys.exit("Video bu kanalda degil: " + n)
+        e = json.loads(istek(API + "/youtube/v3/videos?part=snippet&id=" + n, baslik=y)[0])["items"][0]["snippet"]
+        yeni = {"title": i.get("baslik", e["title"]), "description": i.get("aciklama", e["description"]), "tags": i.get("etiketler", e.get("tags", [])),
+                "categoryId": e["categoryId"], "defaultLanguage": "en", "defaultAudioLanguage": "en"}
+        c = json.loads(istek(API + "/youtube/v3/videos?part=snippet", json.dumps({"id": n, "snippet": yeni}).encode(),
+                             {**y, "Content-Type": "application/json; charset=UTF-8"}, "PUT")[0])["snippet"]
+        print("Duzenlendi:", n, "dil:", c.get("defaultLanguage"), c.get("defaultAudioLanguage"))
+
+
 def main():
     y = {"Authorization": "Bearer " + jeton()}
     var = kanal(y)
@@ -85,6 +100,11 @@ def main():
         print("Baglanti calisiyor. Sirada video yok.")
     for f in isler:
         i = json.load(open(f, encoding="utf8"))
+        if i.get("islem") == "duzenle":
+            duzenle(i, y, var)
+            json.dump(i, open(os.path.join(KOK, "bitti", os.path.basename(f)), "w", encoding="utf8"), ensure_ascii=False, indent=1)
+            os.remove(f)
+            continue
         if not re.fullmatch(r"[^<>]{1,100}", i["baslik"]):
             sys.exit("Baslik 1-100 karakter olmali, < > icermemeli.")
         if i["baslik"] in var:
