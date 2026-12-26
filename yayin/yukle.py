@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """yayin/*.json siradaki videolari YouTube'a yukler. Ek paket gerekmez.
 is dosyasi: {"video_url","baslik","aciklama","yayin": "2026-12-27T00:00:00Z" ya da null (gizli kalir),"kategori":"24"}
-duzenleme isi: {"islem":"duzenle","video_ids":["..."], istege bagli "baslik","aciklama","etiketler"}; dili Ingilizce yapar. Silme islemi bilerek yok.
+duzenleme isi: {"islem":"duzenle","video_ids":["..."], istege bagli "baslik","aciklama","etiketler"}; dili Ingilizce yapar.
+silme isi (yalniz kullanici isterse, tek video): {"islem":"sil","video_id":"...","baslik":"kanaldaki tam baslik"}; 100 izlenmeyi gecen video silinmez.
 Sirlar yalniz ortam degiskeninden okunur ve hicbir zaman yazdirilmaz: YT_CLIENT_ID, YT_CLIENT_SECRET, YT_REFRESH_TOKEN."""
 import base64, datetime, glob, json, os, re, subprocess, sys, tempfile, urllib.error, urllib.parse, urllib.request
 
@@ -110,6 +111,21 @@ def gizle(i, y, var):
             del var[b]
 
 
+def sil(i, y, var):
+    """Kullanicinin istedigi tek videoyu siler. Kimlik ve tam baslik birlikte tutmali, izlenme 100'u gecmemeli."""
+    n = i["video_id"]
+    if not re.fullmatch(r"[\w-]{11}", n) or var.get(i["baslik"]) != n:
+        sys.exit("Silinmedi: kimlik ile baslik bu kanalda eslesmiyor.")
+    e = json.loads(istek(API + "/youtube/v3/videos?part=statistics&id=" + n, baslik=y)[0])["items"][0]["statistics"]
+    if int(e.get("viewCount", 0)) > 100:
+        sys.exit("Silinmedi: 100'den fazla izlenmis.")
+    istek(API + "/youtube/v3/videos?id=" + n, baslik=y, yontem="DELETE")
+    if json.loads(istek(API + "/youtube/v3/videos?part=id&id=" + n, baslik=y)[0]).get("items"):
+        sys.exit("Silme dogrulanamadi, sonraki isler yapilmadi.")
+    del var[i["baslik"]]
+    print("Silindi:", n)
+
+
 def sifreli_yaz(d):
     with tempfile.NamedTemporaryFile() as t:
         t.write(base64.b64decode(os.environ["RAPOR_SERTIFIKA"]))
@@ -194,8 +210,8 @@ def main():
         print("Baglanti calisiyor. Sirada video yok.")
     for f in isler:
         i = json.load(open(f, encoding="utf8"))
-        if i.get("islem") in ("duzenle", "gizle"):
-            (duzenle if i["islem"] == "duzenle" else gizle)(i, y, var)
+        if i.get("islem") in ("duzenle", "gizle", "sil"):
+            {"duzenle": duzenle, "gizle": gizle, "sil": sil}[i["islem"]](i, y, var)
             json.dump(i, open(os.path.join(KOK, "bitti", os.path.basename(f)), "w", encoding="utf8"), ensure_ascii=False, indent=1)
             os.remove(f)
             continue
