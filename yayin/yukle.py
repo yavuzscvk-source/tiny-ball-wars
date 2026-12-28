@@ -4,7 +4,7 @@ is dosyasi: {"video_url","baslik","aciklama","yayin": "2026-12-27T00:00:00Z" ya 
 duzenleme isi: {"islem":"duzenle","video_ids":["..."], istege bagli "baslik","aciklama","etiketler"}; dili Ingilizce yapar.
 silme isi (yalniz kullanici isterse, tek video): {"islem":"sil","video_id":"...","baslik":"kanaldaki tam baslik"}; 100 izlenmeyi gecen video silinmez.
 Sirlar yalniz ortam degiskeninden okunur ve hicbir zaman yazdirilmaz: YT_CLIENT_ID, YT_CLIENT_SECRET, YT_REFRESH_TOKEN."""
-import base64, datetime, glob, json, os, re, subprocess, sys, tempfile, urllib.error, urllib.parse, urllib.request
+import base64, datetime, glob, json, os, re, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 
 KOK = os.path.dirname(os.path.abspath(__file__))
 API = os.environ.get("YT_API", "https://www.googleapis.com")
@@ -103,7 +103,11 @@ def gizle(i, y, var):
         yeni["title"] = ("OLD " + e["title"].removeprefix("OLD "))[:100]
         g = json.dumps({"id": n, "snippet": yeni, "status": {"privacyStatus": "private", "selfDeclaredMadeForKids": False}}).encode()
         istek(API + "/youtube/v3/videos?part=snippet,status", g, {**y, "Content-Type": "application/json; charset=UTF-8"}, "PUT")
-        d = json.loads(istek(API + "/youtube/v3/videos?part=status&id=" + n, baslik=y)[0])["items"][0]["status"]
+        for _ in range(6):  # YouTube degisikligi gec gosterebiliyor
+            d = json.loads(istek(API + "/youtube/v3/videos?part=status&id=" + n, baslik=y)[0])["items"][0]["status"]
+            if d["privacyStatus"] == "private" and not d.get("publishAt"):
+                break
+            time.sleep(5)
         print("Gizlendi:", n, d["privacyStatus"], "zamanlama:", d.get("publishAt", "yok"))
         if d["privacyStatus"] != "private" or d.get("publishAt"):
             sys.exit("Video gizliye alinamadi, sonraki isler yapilmadi.")
